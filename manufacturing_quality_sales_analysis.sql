@@ -2,8 +2,20 @@
 Project: Manufacturing Quality and Sales Analytics
 Author: Gowtham V
 Purpose: Portfolio demonstration using synthetic data
-Database: MySQL
+Database: MySQL 8.0+
 */
+
+-- =====================================================
+-- 1. DATABASE SETUP
+-- =====================================================
+
+CREATE DATABASE IF NOT EXISTS manufacturing_quality_analysis;
+
+USE manufacturing_quality_analysis;
+
+-- =====================================================
+-- 2. TABLE CREATION
+-- =====================================================
 
 DROP TABLE IF EXISTS manufacturing_sales;
 
@@ -21,6 +33,10 @@ CREATE TABLE manufacturing_sales (
     supplier_score DECIMAL(5,2),
     target_rejection_rate DECIMAL(6,4)
 );
+
+-- =====================================================
+-- 3. SAMPLE DATA
+-- =====================================================
 
 INSERT INTO manufacturing_sales VALUES
 (1,'2026-01-05','Plant A','SMT','Controller A','Supplier X',1200,18,4,145000,92,0.015),
@@ -42,12 +58,19 @@ INSERT INTO manufacturing_sales VALUES
 (17,'2026-06-11','Plant B','Assembly','Controller C','Supplier W',1230,34,11,151000,77,0.015),
 (18,'2026-06-19','Plant C','Testing','Power Unit A','Supplier Z',1380,10,2,203000,98,0.015);
 
--- Data-quality checks
-SELECT record_id, COUNT(*) AS duplicate_count
+-- =====================================================
+-- 4. DATA-QUALITY CHECKS
+-- =====================================================
+
+-- Check duplicate record IDs
+SELECT
+    record_id,
+    COUNT(*) AS duplicate_count
 FROM manufacturing_sales
 GROUP BY record_id
 HAVING COUNT(*) > 1;
 
+-- Check invalid quantity and revenue values
 SELECT *
 FROM manufacturing_sales
 WHERE production_qty < 0
@@ -56,74 +79,135 @@ WHERE production_qty < 0
    OR revenue < 0
    OR rejected_qty > production_qty;
 
--- Overall KPIs
+-- =====================================================
+-- 5. OVERALL KPIs
+-- =====================================================
+
 SELECT
     SUM(production_qty) AS total_production,
     SUM(rejected_qty) AS total_rejected,
     SUM(rma_qty) AS total_rma,
     ROUND(SUM(revenue), 2) AS total_revenue,
-    ROUND(100.0 * SUM(rejected_qty) / NULLIF(SUM(production_qty), 0), 2) AS rejection_rate_percent,
-    ROUND(1000000.0 * SUM(rejected_qty) / NULLIF(SUM(production_qty), 0), 0) AS defects_ppm,
-    ROUND(100.0 * SUM(rma_qty) / NULLIF(SUM(production_qty), 0), 2) AS rma_rate_percent
+
+    ROUND(
+        100.0 * SUM(rejected_qty)
+        / NULLIF(SUM(production_qty), 0), 2
+    ) AS rejection_rate_percent,
+
+    ROUND(
+        1000000.0 * SUM(rejected_qty)
+        / NULLIF(SUM(production_qty), 0), 0
+    ) AS defects_ppm,
+
+    ROUND(
+        100.0 * SUM(rma_qty)
+        / NULLIF(SUM(production_qty), 0), 2
+    ) AS rma_rate_percent
+
 FROM manufacturing_sales;
 
--- Plant performance
+-- =====================================================
+-- 6. PLANT PERFORMANCE
+-- =====================================================
+
 SELECT
     plant,
     SUM(production_qty) AS production_qty,
     SUM(rejected_qty) AS rejected_qty,
     ROUND(SUM(revenue), 2) AS revenue,
-    ROUND(100.0 * SUM(rejected_qty) / NULLIF(SUM(production_qty), 0), 2) AS rejection_rate_percent,
-    RANK() OVER (ORDER BY SUM(revenue) DESC) AS revenue_rank
+
+    ROUND(
+        100.0 * SUM(rejected_qty)
+        / NULLIF(SUM(production_qty), 0), 2
+    ) AS rejection_rate_percent,
+
+    RANK() OVER (
+        ORDER BY SUM(revenue) DESC
+    ) AS revenue_rank
+
 FROM manufacturing_sales
 GROUP BY plant
 ORDER BY revenue_rank;
 
--- Monthly trend
+-- =====================================================
+-- 7. MONTHLY TREND
+-- =====================================================
+
 SELECT
-    DATE_TRUNC('month', report_date) AS reporting_month,
+    DATE_FORMAT(report_date, '%Y-%m') AS reporting_month,
     SUM(production_qty) AS production_qty,
     SUM(rejected_qty) AS rejected_qty,
     SUM(rma_qty) AS rma_qty,
     ROUND(SUM(revenue), 2) AS revenue
+
 FROM manufacturing_sales
-GROUP BY DATE_TRUNC('month', report_date)
+
+GROUP BY DATE_FORMAT(report_date, '%Y-%m')
+
 ORDER BY reporting_month;
 
--- Department quality performance
+-- =====================================================
+-- 8. DEPARTMENT QUALITY PERFORMANCE
+-- =====================================================
+
 SELECT
     department,
     SUM(rejected_qty) AS total_rejected,
-    ROUND(100.0 * SUM(rejected_qty) / NULLIF(SUM(production_qty), 0), 2) AS rejection_rate_percent
+
+    ROUND(
+        100.0 * SUM(rejected_qty)
+        / NULLIF(SUM(production_qty), 0), 2
+    ) AS rejection_rate_percent
+
 FROM manufacturing_sales
 GROUP BY department
 ORDER BY total_rejected DESC;
 
--- Supplier ranking
+-- =====================================================
+-- 9. SUPPLIER RANKING
+-- =====================================================
+
 SELECT
     supplier,
     ROUND(AVG(supplier_score), 2) AS average_supplier_score,
     SUM(rejected_qty) AS total_rejected,
-    RANK() OVER (ORDER BY AVG(supplier_score) DESC) AS supplier_rank
+
+    RANK() OVER (
+        ORDER BY AVG(supplier_score) DESC
+    ) AS supplier_rank
+
 FROM manufacturing_sales
 GROUP BY supplier
 ORDER BY supplier_rank;
 
--- Suppliers requiring attention
+-- =====================================================
+-- 10. SUPPLIERS REQUIRING ATTENTION
+-- =====================================================
+
 SELECT
     supplier,
     ROUND(AVG(supplier_score), 2) AS average_supplier_score
+
 FROM manufacturing_sales
 GROUP BY supplier
+
 HAVING AVG(supplier_score) < 85
+
 ORDER BY average_supplier_score;
 
--- Product RMA performance
+-- =====================================================
+-- 11. PRODUCT RMA PERFORMANCE
+-- =====================================================
+
 SELECT
     product,
     SUM(rma_qty) AS total_rma,
-    ROUND(100.0 * SUM(rma_qty) / NULLIF(SUM(production_qty), 0), 2) AS rma_rate_percent
+
+    ROUND(
+        100.0 * SUM(rma_qty)
+        / NULLIF(SUM(production_qty), 0), 2
+    ) AS rma_rate_percent
+
 FROM manufacturing_sales
 GROUP BY product
 ORDER BY total_rma DESC;
-
